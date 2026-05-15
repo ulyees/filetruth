@@ -1,18 +1,23 @@
 fn main() {
-    println!("cargo:rerun-if-changed=assets/app.ico");
+    #[cfg(windows)]
+    {
+        let icon_path = "assets/app.ico";
 
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return;
-    }
+        if std::path::Path::new(icon_path).exists() {
+            let mut res = winresource::WindowsResource::new();
 
-    let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/app.ico");
-    res.set("FileDescription", "FileTruth - tiny real file extension detector");
-    res.set("ProductName", "FileTruth");
-    res.set("OriginalFilename", "filetruth.exe");
+            res.set_icon(icon_path);
+            res.set("OriginalFilename", "filetruth.exe");
+            res.set("FileDescription", "FileTruth - tiny real file extension detector");
+            res.set("ProductName", "FileTruth");
+            res.set("CompanyName", "FileTruth Contributors");
+            res.set("LegalCopyright", "Copyright © FileTruth Contributors");
 
-    if let Err(e) = res.compile() {
-        // 不让图标资源问题阻断普通开发编译；release 前请确保 Windows SDK/rc.exe 可用。
-        eprintln!("warning: failed to embed Windows resource: {e}");
+            if let Err(e) = res.compile() {
+                println!("cargo:warning=failed to compile Windows resource: {e}");
+            }
+        } else {
+            println!("cargo:warning=assets/app.ico not found, building without icon");
+        }
     }
 }
