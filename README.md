@@ -1,362 +1,742 @@
 # FileTruth
 
-> Tiny real file extension detector with online-updatable magic rules.
+一个极轻量的真实文件后缀检测工具。
 
-FileTruth 是一个极轻量的命令行工具，用来检测文件的**真实类型 / 真实后缀**。它不会只相信文件名后缀，而是读取文件头魔数、容器特征和文本特征来判断文件真实格式。
+FileTruth 会读取文件头部魔数，判断文件的真实类型，并检查当前文件后缀是否匹配。它适合用来发现伪装后缀、缺失后缀、错误后缀的文件。
 
-适合用于：
+例如，一个文件叫 `fake.jpg`，但内容实际是 PDF，FileTruth 会提示真实后缀应为 `.pdf`。
 
-- 批量检查下载目录里的伪装文件
-- 判断图片、压缩包、文档、音视频是否后缀错误
-- 在脚本、CI、文件管理工具中自动校验文件类型
-- 学习和维护自己的 magic number 规则库
+---
 
+## 特性
 
-## 双击 exe 会显示教程
+- 极轻量 Rust CLI 工具
+- 双击 exe 显示完整教程，不会一闪而过
+- 命令行调用支持全部功能
+- 支持单文件检测
+- 支持目录扫描
+- 支持递归扫描
+- 支持 JSON Lines 输出
+- 支持联网更新更全面的魔数规则库
+- 支持一条命令添加自定义魔数
+- 支持 `??` / `**` 通配字节
+- 支持固定偏移匹配
+- 支持范围搜索匹配
+- 支持 ZIP 容器类型二次识别，例如 `docx`、`xlsx`、`pptx`、`apk`、`jar`、`epub`、`odt`、`ods`、`odp`
+- 发现 `MISMATCH` 或 `MISSING` 时返回码为 `1`，适合脚本、批处理和 CI
 
-在 Windows 上直接双击 `filetruth.exe` 时，程序会输出完整使用教程、命令列表、规则格式和示例，并在底部等待按 Enter 退出，避免窗口一闪而过。
+---
 
-真正的检测、递归扫描、JSON 输出、联网更新规则库、添加自定义魔数等完整功能，请在 cmd 或 PowerShell 中调用：
+## 适用场景
 
-```powershell
+- 检查文件真实格式
+- 批量排查错误后缀
+- 检查伪装文件
+- 给无后缀文件补充建议后缀
+- 给下载目录、素材目录、数据集做格式扫描
+- 给自定义私有格式添加魔数识别规则
+
+---
+
+## 快速开始
+
+### Windows
+
+进入 exe 所在目录：
+
+```bat
 filetruth.exe test.png
+```
+
+检测目录：
+
+```bat
 filetruth.exe scan -r D:\Downloads
-filetruth.exe update
-filetruth.exe add --ext abc --hex "41 42 43 00" --name "ABC format"
 ```
 
-查看完整帮助：
+路径有空格时需要加英文双引号：
 
-```powershell
-filetruth.exe help
-filetruth.exe help scan
-filetruth.exe help update
-filetruth.exe help add
-filetruth.exe help rules
-filetruth.exe help examples
+```bat
+filetruth.exe "D:\My Files\test.png"
+filetruth.exe scan -r "D:\My Downloads"
 ```
 
-## Features
+### Linux / macOS
 
-- **极轻量**：运行时零第三方依赖，绿色单文件可执行程序。
-- **快速检测**：默认只读取文件头部数据，不完整加载大文件。
-- **后缀校验**：自动输出 `OK`、`MISMATCH`、`MISSING`、`UNKNOWN`。
-- **递归扫描**：支持批量扫描文件夹。
-- **JSON Lines 输出**：方便接入脚本、CI、GUI 或其他工具。
-- **在线更新规则库**：`filetruth update` 可下载并转换 Apache Tika 的 magic 规则。
-- **简易自定义规则**：`filetruth add --ext ... --hex ...` 一条命令即可添加。
-- **可维护规则文件**：规则存储在 `filetruth.magic`，普通文本格式，容易修改和提交。
-- **Windows exe 图标**：内置 `assets/app.ico`，release 构建时自动嵌入 exe。
-
-## Preview
-
-```text
-STATUS    CURRENT  REAL     TYPE                               PATH
-------------------------------------------------------------------------------------------------
-OK        png      png      PNG image                          image.png
-MISMATCH  jpg      pdf      PDF document                       fake.jpg  -> .pdf
-MISSING   -        zip      ZIP archive                        archive  -> .zip
-UNKNOWN   bin      ?        unknown                            data.bin
+```bash
+./filetruth test.png
+./filetruth scan -r ~/Downloads
 ```
 
-## Install
+---
 
-### Option 1: Download Release
+## 双击 exe 说明
 
-从 GitHub Releases 下载对应平台的压缩包，解压后直接运行：
+Windows 下直接双击 `filetruth.exe` 时，不会执行检测，而是显示完整教程和命令帮助。
 
-```powershell
+双击模式只适合查看教程。  
+真正检测、更新规则、添加规则，请在 `cmd` 或 `PowerShell` 中调用命令。
+
+---
+
+## 命令总览
+
+```txt
+filetruth <file/dir>...                         快速检测，默认等同于 scan
+filetruth scan [OPTIONS] <file/dir>...          检测文件或目录
+filetruth check [OPTIONS] <file/dir>...         scan 的别名
+filetruth update [OPTIONS]                      联网更新魔数规则库
+filetruth add --ext <ext> --hex <hex> [OPTIONS] 新增自定义魔数规则
+filetruth where                                 显示默认规则库路径
+filetruth help                                  显示完整帮助
+filetruth help scan                             显示检测命令帮助
+filetruth help update                           显示更新命令帮助
+filetruth help add                              显示添加规则帮助
+filetruth help rules                            显示规则格式帮助
+filetruth help examples                         显示常见示例
+filetruth version                               显示版本
+```
+
+---
+
+## 检测文件
+
+最简单用法：
+
+```bat
 filetruth.exe test.png
 ```
 
-### Option 2: Build from Source
+完整写法：
 
-```bash
-git clone https://github.com/your-name/filetruth.git
-cd filetruth
-cargo build --release
+```bat
+filetruth.exe scan test.png
 ```
 
-Windows 生成：
+也可以使用 `check`：
 
-```text
-target\release\filetruth.exe
+```bat
+filetruth.exe check test.png
 ```
 
-Linux / macOS 生成：
+检测多个文件：
 
-```text
-target/release/filetruth
+```bat
+filetruth.exe a.png b.jpg c.pdf
 ```
 
-## Quick Start
+检测目录：
 
-检测单个文件：
-
-```bash
-filetruth test.png
-```
-
-扫描多个文件：
-
-```bash
-filetruth a.png b.jpg c.bin
-```
-
-扫描目录：
-
-```bash
-filetruth scan ./downloads
+```bat
+filetruth.exe scan D:\Downloads
 ```
 
 递归扫描目录：
 
-```bash
-filetruth scan -r ./downloads
+```bat
+filetruth.exe scan -r D:\Downloads
 ```
 
 输出 JSON Lines：
 
-```bash
-filetruth scan --json -r ./downloads
+```bat
+filetruth.exe scan --json -r D:\Downloads
 ```
 
-查看规则库路径：
+保存 JSON 结果：
 
-```bash
-filetruth where
+```bat
+filetruth.exe scan --json -r D:\Downloads > result.jsonl
 ```
 
-联网更新规则库：
+指定最大读取大小：
 
-```bash
-filetruth update
+```bat
+filetruth.exe scan --max-read 1mb bigfile.bin
 ```
 
-添加自定义规则：
+也可以写成：
 
-```bash
-filetruth add --ext abc --hex "41 42 43 00" --name "ABC format"
+```bat
+filetruth.exe scan --max-read=1mb bigfile.bin
 ```
 
-## Commands
+指定规则库：
 
-### `filetruth <file>...`
-
-快捷检测文件。等价于 `filetruth scan <file>...`。
-
-```bash
-filetruth test.png
+```bat
+filetruth.exe scan --db D:\Tools\filetruth.magic test.bin
 ```
 
-### `filetruth scan`
+也可以写成：
 
-扫描文件或目录。
-
-```bash
-filetruth scan [OPTIONS] <file-or-dir>...
+```bat
+filetruth.exe scan --db=D:\Tools\filetruth.magic test.bin
 ```
 
-Options:
+---
 
-| Option | Description |
-| --- | --- |
-| `-r`, `--recursive` | 递归扫描目录 |
-| `--json` | 输出 JSON Lines |
-| `--db <path>` | 指定规则库路径 |
-| `--max-read <size>` | 最大读取字节数，例如 `512kb`、`1mb` |
+## 检测参数
 
-示例：
-
-```bash
-filetruth scan -r --json --max-read 1mb ./samples
+```txt
+-r, --recursive       递归扫描目录
+--json                输出 JSON Lines
+--db <path>           指定规则库路径
+--max-read <size>     每个文件最多读取多少字节，默认 512kb
+-h, --help            显示帮助
 ```
 
-### `filetruth update`
+`--max-read` 支持：
 
-下载并转换在线 magic 规则，生成 `filetruth.magic`。
-
-```bash
-filetruth update
+```txt
+64kb
+512kb
+1mb
+1048576
 ```
 
-指定规则库输出路径：
+为了保持轻量和速度，程序默认只读取文件前部内容。大多数格式的魔数都在文件开头或固定偏移位置。
 
-```bash
-filetruth update --db ./rules/filetruth.magic
+---
+
+## 输出说明
+
+普通输出示例：
+
+```txt
+STATUS    CURRENT  REAL     TYPE                               PATH
+------------------------------------------------------------------------------------------------
+OK        png      png      PNG image                          test.png
+MISMATCH  jpg      pdf      PDF document                       fake.jpg  -> .pdf
+MISSING   -        png      PNG image                          no_ext  -> .png
+UNKNOWN   bin      ?        unknown                            data.bin
 ```
 
-使用自定义 XML 源：
+状态含义：
 
-```bash
-filetruth update --url https://example.com/tika-mimetypes.xml
+```txt
+OK        当前后缀正确
+MISMATCH  当前后缀和真实类型不一致
+MISSING   文件没有后缀
+UNKNOWN   未识别
 ```
 
-保留原始规则文本，不做转换：
+其中：
 
-```bash
-filetruth update --raw --url https://example.com/filetruth.magic
+```txt
+CURRENT   当前文件后缀
+REAL      识别出的真实建议后缀
+TYPE      文件类型名称
+PATH      文件路径
 ```
 
-### `filetruth add`
+当状态是 `MISMATCH` 或 `MISSING` 时，输出末尾会显示建议后缀：
 
-追加一条自定义 magic 规则。
-
-```bash
-filetruth add --ext foo --hex "DE AD BE EF" --name "Foo format"
+```txt
+-> .pdf
+-> .png
 ```
 
-带 MIME：
+---
 
-```bash
-filetruth add --ext foo --mime application/x-foo --hex "DE AD BE EF" --name "Foo format"
+## JSON 输出
+
+命令：
+
+```bat
+filetruth.exe scan --json test.png
 ```
 
-指定偏移：
+输出示例：
 
-```bash
-filetruth add --ext foo --offset 8 --hex "DE AD BE EF" --name "Foo format"
+```json
+{"path":"test.png","status":"OK","current":"png","real":"png","mime":"image/png","name":"PNG image","source":"builtin"}
 ```
 
-搜索范围匹配：
+未识别时：
 
-```bash
-filetruth add --ext emb --offset search:0:4096 --hex "DE AD ?? EF" --name "Embedded marker"
+```json
+{"path":"data.bin","status":"UNKNOWN","current":"bin"}
 ```
 
-### `filetruth where`
+JSON Lines 适合脚本逐行处理。
 
-显示默认规则库路径。
+---
 
-```bash
-filetruth where
+## 返回码
+
+```txt
+0   全部文件正常，或者只是显示帮助
+1   发现 MISMATCH 或 MISSING
+2   参数错误、读取失败、下载失败、规则错误等
 ```
 
-默认规则库位置是 exe 同目录下的：
+批处理示例：
 
-```text
+```bat
+filetruth.exe scan -r D:\Downloads
+if errorlevel 1 echo Found mismatched or missing extensions.
+```
+
+PowerShell 示例：
+
+```powershell
+.\filetruth.exe scan -r D:\Downloads
+if ($LASTEXITCODE -eq 1) {
+    Write-Host "Found mismatched or missing extensions."
+}
+```
+
+---
+
+## 更新魔数规则库
+
+FileTruth 内置了一组常见格式的核心规则。  
+如果你想覆盖更多格式，可以联网更新规则库：
+
+```bat
+filetruth.exe update
+```
+
+更新成功后，会生成：
+
+```txt
 filetruth.magic
 ```
 
-也可以通过环境变量指定：
+默认位置是 exe 同目录。
 
-```bash
-FILETRUTH_DB=/path/to/filetruth.magic filetruth scan test.bin
+查看规则库位置：
+
+```bat
+filetruth.exe where
 ```
 
-Windows PowerShell：
+指定输出路径：
 
-```powershell
-$env:FILETRUTH_DB="D:\rules\filetruth.magic"
-filetruth.exe scan test.bin
+```bat
+filetruth.exe update --db D:\Tools\filetruth.magic
 ```
 
-## Rule Format
+指定下载地址：
 
-规则文件是普通文本，每行一条规则：
+```bat
+filetruth.exe update --url https://raw.githubusercontent.com/apache/tika/master/tika-core/src/main/resources/org/apache/tika/mime/tika-mimetypes.xml
+```
 
-```text
+说明：
+
+- 默认更新源是 Apache Tika 的 `tika-mimetypes.xml`
+- 程序会把 Tika XML 转换为 FileTruth 的轻量文本规则格式
+- Windows 需要 PowerShell 或 pwsh
+- Linux/macOS 需要 curl 或 wget
+
+---
+
+## 自定义魔数
+
+推荐使用 `add` 命令添加规则，因为它会先校验格式，再写入规则库。
+
+### 添加简单规则
+
+```bat
+filetruth.exe add --ext abc --hex "41 42 43 00" --name "ABC format"
+```
+
+### 添加 MIME
+
+```bat
+filetruth.exe add --ext abc --mime application/x-abc --hex "41 42 43 00" --name "ABC format"
+```
+
+### 指定固定偏移
+
+```bat
+filetruth.exe add --ext myfmt --offset 8 --hex "DE AD BE EF" --name "My Format"
+```
+
+### 使用范围搜索
+
+```bat
+filetruth.exe add --ext emb --offset search:0:4096 --hex "DE AD ?? EF" --name "Embedded Format"
+```
+
+### 写入指定规则库
+
+```bat
+filetruth.exe add --db D:\Tools\filetruth.magic --ext abc --hex "41 42 43 00" --name "ABC format"
+```
+
+---
+
+## 规则文件格式
+
+`filetruth.magic` 是纯文本文件，一行一条规则。
+
+格式：
+
+```txt
 ext1,ext2|mime|offset|hex bytes|name
-```
-
-示例：
-
-```text
-png|image/png|0|89 50 4E 47 0D 0A 1A 0A|PNG image
-jpg,jpeg|image/jpeg|0|FF D8 FF|JPEG image
-pdf|application/pdf|0|25 50 44 46 2D|PDF document
-tar|application/x-tar|257|75 73 74 61 72|TAR archive
-myfmt|application/x-myfmt|0|DE AD ?? EF|My custom format
 ```
 
 字段说明：
 
-| Field | Example | Description |
-| --- | --- | --- |
-| `ext1,ext2` | `jpg,jpeg` | 允许的后缀，第一项为推荐后缀 |
-| `mime` | `image/jpeg` | MIME 类型 |
-| `offset` | `0` | 固定偏移位置 |
-| `offset` | `search:0:4096` | 在指定范围内搜索魔数 |
-| `hex bytes` | `FF D8 FF` | 十六进制字节 |
-| `??` | `DE AD ?? EF` | 任意字节通配符 |
-| `name` | `JPEG image` | 显示名称 |
-
-更多规则说明见 [`docs/RULES.md`](docs/RULES.md)。
-
-## Exit Code
-
-| Code | Meaning |
-| --- | --- |
-| `0` | 所有检测文件正常，或只是显示帮助信息 |
-| `1` | 发现 `MISMATCH` 或 `MISSING` |
-| `2` | 参数错误、读取失败、规则库错误等 |
-
-因此可以在 CI 中这样使用：
-
-```bash
-filetruth scan -r ./release-assets
+```txt
+ext1,ext2   建议后缀，可以写多个，用英文逗号分隔
+mime        MIME 类型
+offset      固定偏移，或者 search:start:end
+hex bytes   十六进制字节，空格分隔
+name        类型名称
 ```
 
-如果发现后缀不匹配，命令会返回非 0 状态。
+示例：
 
-## Supported Detection
+```txt
+png|image/png|0|89 50 4E 47 0D 0A 1A 0A|PNG image
+jpg,jpeg,jpe|image/jpeg|0|FF D8 FF|JPEG image
+webp|image/webp|0|52 49 46 46 ?? ?? ?? ?? 57 45 42 50|WebP image
+tar|application/x-tar|257|75 73 74 61 72|TAR archive
+myfmt|application/x-myfmt|0|DE AD ?? EF|My custom format
+```
 
-内置核心规则覆盖常见格式：
+### offset 写法
 
-- 图片：PNG、JPEG、GIF、WebP、BMP、TIFF、ICO、PSD
-- 文档：PDF、RTF、DOCX、XLSX、PPTX、ODT、ODS、ODP、EPUB
-- 压缩包：ZIP、RAR、7Z、Gzip、Bzip2、XZ、Zstandard、TAR
-- 音视频：MP3、FLAC、WAV、AVI、MP4、MKV、WebM
-- 程序与二进制：EXE、DLL、ELF、WASM、Java Class
-- 数据库与其他：SQLite、ISO、DICOM 等
+固定偏移：
 
-运行 `filetruth update` 后，外部规则库会覆盖更多格式。
+```txt
+0
+8
+128
+257
+32769
+```
 
-## Limitations
+搜索范围：
 
-FileTruth 使用 magic number / 文件头 / 简单容器特征识别，速度快、体积小，但不是完整文件解析器。
+```txt
+search:0:4096
+search:128:8192
+```
 
-可能存在以下情况：
+### 通配字节
 
-- 某些格式本身没有稳定魔数，只能低置信度判断。
-- 某些容器格式共享相同头部，例如 ZIP 派生格式，需要更多内部结构才能完全区分。
-- 加密、截断、损坏、伪造文件可能无法准确识别。
-- 文本类格式只能通过简单 sniff 判断，不能替代完整语法解析。
+`??` 或 `**` 表示任意字节。
 
-## Build Release Package
+例如 WebP：
 
-Windows：
+```txt
+webp|image/webp|0|52 49 46 46 ?? ?? ?? ?? 57 45 42 50|WebP image
+```
+
+含义是：
+
+```txt
+RIFF + 任意 4 字节 + WEBP
+```
+
+---
+
+## 默认规则库路径
+
+默认规则库路径优先级：
+
+```txt
+1. 命令中的 --db <path>
+2. 环境变量 FILETRUTH_DB
+3. exe 同目录的 filetruth.magic
+```
+
+查看当前默认路径：
+
+```bat
+filetruth.exe where
+```
+
+设置长期默认规则库，PowerShell：
 
 ```powershell
-scripts\package_windows.ps1
+setx FILETRUTH_DB "D:\Tools\filetruth.magic"
 ```
 
-Linux / macOS：
+设置后需要重新打开终端。
 
-```bash
-bash scripts/package_unix.sh
+---
+
+## 内置核心识别范围
+
+即使没有 `filetruth.magic`，程序也内置了常见格式规则，包括：
+
+```txt
+png, jpg, jpeg, gif, webp, bmp, tif, tiff
+pdf, zip, rar, 7z, gz, bz2, xz, zst, tar
+mp3, flac, wav, avi, mp4, m4v, mkv, webm
+sqlite, sqlite3, db
+exe, dll, sys, scr
+elf, so, out
+class, wasm, rtf, ico, cur, psd, iso, dcm
 ```
 
-详细发布步骤见 [`docs/BUILD_AND_RELEASE.md`](docs/BUILD_AND_RELEASE.md)。
+还会对部分 ZIP 容器做额外识别：
 
-## Development
+```txt
+docx, xlsx, pptx, apk, jar, epub, odt, ods, odp
+```
+
+也会做低置信度文本识别：
+
+```txt
+html, xml, json, txt
+```
+
+---
+
+## 常见使用场景
+
+### 1. 检查一个图片是否真的 PNG
+
+```bat
+filetruth.exe test.png
+```
+
+### 2. 检查伪装文件
+
+```bat
+filetruth.exe fake.jpg
+```
+
+如果真实类型是 PDF，会输出类似：
+
+```txt
+MISMATCH  jpg      pdf      PDF document  fake.jpg  -> .pdf
+```
+
+### 3. 给无后缀文件找建议后缀
+
+```bat
+filetruth.exe unknown_file
+```
+
+如果真实类型是 PNG，会输出：
+
+```txt
+MISSING   -        png      PNG image  unknown_file  -> .png
+```
+
+### 4. 批量扫描下载目录
+
+```bat
+filetruth.exe scan -r D:\Downloads
+```
+
+### 5. 脚本处理 JSON
+
+```bat
+filetruth.exe scan --json -r D:\Downloads > result.jsonl
+```
+
+### 6. 更新更全面规则库
+
+```bat
+filetruth.exe update
+```
+
+### 7. 添加私有格式
+
+```bat
+filetruth.exe add --ext datx --offset 0 --hex "44 41 54 58" --name "DATX private format"
+```
+
+---
+
+## 编译
+
+安装 Rust 后：
 
 ```bash
-cargo fmt
-cargo clippy --all-targets --all-features
-cargo test
 cargo build --release
 ```
 
-## Contributing
+输出位置：
 
-欢迎提交规则、Bug 修复、性能优化和平台打包改进。见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+```txt
+target/release/filetruth
+target/release/filetruth.exe
+```
+
+Windows 下如果项目包含 `build.rs` 和 `assets/app.ico`，编译出的 exe 会带图标。
+
+---
+
+## 推荐发布方式
+
+源码仓库只保留必要文件：
+
+```txt
+filetruth/
+├─ assets/
+│  └─ app.ico
+├─ src/
+│  ├─ main.rs
+│  └─ magic_db.rs
+├─ .gitignore
+├─ Cargo.toml
+├─ Cargo.lock
+├─ build.rs
+├─ README.md
+├─ LICENSE-MIT
+└─ LICENSE-APACHE
+```
+
+如果想更精简，也可以只使用单许可证：
+
+```txt
+LICENSE
+```
+
+并在 `Cargo.toml` 中改成对应许可证。
+
+不建议把下面内容提交到 GitHub 源码仓库：
+
+```txt
+target/
+dist/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.tar.gz
+filetruth.magic
+*.download.tmp
+*.tmp
+```
+
+这些应该放到 GitHub Release，或者由用户本地生成。
+
+---
+
+## 推荐 .gitignore
+
+```gitignore
+/target/
+/dist/
+
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+
+filetruth.magic
+*.download.tmp
+
+*.tmp
+*.bak
+*.log
+
+.DS_Store
+Thumbs.db
+```
+
+---
+
+## 上传 GitHub
+
+第一次上传：
+
+```bash
+git init
+git add .
+git commit -m "Initial release"
+git branch -M main
+git remote add origin https://github.com/你的用户名/filetruth.git
+git push -u origin main
+```
+
+如果已经上传过多余文件，先加入 `.gitignore`，然后从 Git 追踪中移除：
+
+```bash
+git rm -r --cached target
+git rm -r --cached dist
+git rm --cached filetruth.magic
+git rm --cached *.exe
+git rm --cached *.zip
+git rm --cached *.tar.gz
+git add .gitignore README.md
+git commit -m "Clean repository and update README"
+git push
+```
+
+如果某些文件不存在，命令报错可以忽略，或者逐个执行。
+
+Windows CMD 可以加 `2>nul` 忽略不存在文件的报错：
+
+```bat
+git rm -r --cached target 2>nul
+git rm -r --cached dist 2>nul
+git rm --cached filetruth.magic 2>nul
+git rm --cached *.exe 2>nul
+git rm --cached *.zip 2>nul
+git rm --cached *.tar.gz 2>nul
+git add .gitignore README.md
+git commit -m "Clean repository and update README"
+git push
+```
+
+---
+
+## 发布 exe
+
+不要把 exe 直接提交到仓库。
+
+正确做法：
+
+1. 本地构建：
+
+```bash
+cargo build --release
+```
+
+2. 打包：
+
+```txt
+filetruth.exe
+README.md
+LICENSE
+```
+
+压缩成：
+
+```txt
+filetruth-v0.2.0-windows-x86_64.zip
+```
+
+3. 上传到 GitHub Releases。
+
+---
+
+## 设计取舍
+
+FileTruth 追求的是：
+
+```txt
+轻量
+快速
+绿色
+可离线使用
+可联网更新规则
+可手动扩展规则
+适合命令行和脚本调用
+```
+
+因此它没有内置大型依赖，也没有复杂 GUI。  
+双击 exe 只显示教程，真正功能通过命令行使用。
+
+---
 
 ## License
 
-Licensed under either of:
-
-- Apache License, Version 2.0
-- MIT license
-
-at your option.
+MIT OR Apache-2.0

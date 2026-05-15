@@ -2,6 +2,7 @@
 /target/
 
 /scripts/
+/docs/
 
 # Local release/package output
 /dist/
