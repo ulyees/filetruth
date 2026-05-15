@@ -1,0 +1,7 @@
+# FileTruth custom rules
+# Format: ext1,ext2|mime|offset|hex bytes, ?? wildcard|name
+
+png|image/png|0|89 50 4E 47 0D 0A 1A 0A|PNG image
+jpg,jpeg|image/jpeg|0|FF D8 FF|JPEG image
+pdf|application/pdf|0|25 50 44 46 2D|PDF document
+myfmt|application/x-myfmt|0|DE AD ?? EF|My custom format

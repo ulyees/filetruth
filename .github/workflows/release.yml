@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: windows-x86_64
+            package_cmd: powershell -ExecutionPolicy Bypass -File scripts/package_windows.ps1
+            asset_glob: dist/*.zip
+          - os: ubuntu-latest
+            artifact_name: linux-x86_64
+            package_cmd: bash scripts/package_unix.sh
+            asset_glob: dist/*.tar.gz
+          - os: macos-latest
+            artifact_name: macos-x86_64
+            package_cmd: bash scripts/package_unix.sh
+            asset_glob: dist/*.tar.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Rust version
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: Package
+        run: ${{ matrix.package_cmd }}
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: filetruth-${{ matrix.artifact_name }}
+          path: ${{ matrix.asset_glob }}
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG_NAME" dist/* \
+            --title "FileTruth $TAG_NAME" \
+            --notes "Automated release for $TAG_NAME."

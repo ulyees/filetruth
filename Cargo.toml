@@ -1,0 +1,28 @@
+[package]
+name = "filetruth"
+version = "0.2.0"
+edition = "2021"
+build = "build.rs"
+license = "MIT OR Apache-2.0"
+description = "Tiny real file extension detector with online-updatable magic rules."
+repository = "https://github.com/your-name/filetruth"
+readme = "README.md"
+keywords = ["file", "magic", "extension", "cli", "detector"]
+categories = ["command-line-utilities", "filesystem"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[build-dependencies]
+winresource = "0.1"
+
+[package.metadata.winresource]
+OriginalFilename = "filetruth.exe"
+FileDescription = "FileTruth - tiny real file extension detector"
+ProductName = "FileTruth"
+CompanyName = "FileTruth Contributors"
+LegalCopyright = "Copyright © FileTruth Contributors"
