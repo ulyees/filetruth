@@ -1,8 +1,31 @@
+# Rust build output
 /target/
+
+# Local release/package output
 /dist/
+
+# Compiled binaries and debug files
+*.exe
+*.dll
 *.pdb
+*.lib
+*.exp
+
+# Release archives
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+
+# Runtime generated rule database
+filetruth.magic
+*.download.tmp
+
+# Temporary files
 *.tmp
+*.bak
 *.log
+
+# OS junk
 .DS_Store
 Thumbs.db
-filetruth.magic
